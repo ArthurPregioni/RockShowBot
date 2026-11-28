@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {OFFICIAL_SOURCES,JOURNALISM_SOURCES,sourcesForCountries,officialURL,isJournalism} from '../../src/features/radar/sources.ts';
-import {officialPage,collectSource,fleschItems,fleschPublicPage,primaveraLineupPage,sourceBatch} from '../../src/features/radar/discovery.ts';
+import {officialPage,collectSource,fleschItems,fleschPublicPage,primaveraLineupPage,liveNationArtistPage,sourceBatch} from '../../src/features/radar/discovery.ts';
 const source=OFFICIAL_SOURCES.find(s=>s.id==='live-nation-br');
 const url=source.url;
 const event={"@type":"MusicEvent",name:'Sepultura live',startDate:'2030-05-01T20:00:00-03:00',performer:{name:'Sepultura'},location:{name:'Casa',address:{addressCountry:'BR',addressLocality:'São Paulo'}},url:'/show/sepultura',offers:{availability:'https://schema.org/SoldOut'}};
@@ -31,6 +31,16 @@ test('Primavera confirms each artist only on its published day and ignores other
   ['The Strokes','2026-12-05','São Paulo','listed'],['The Killers','2026-12-06','São Paulo','listed']]);
  assert.equal(primaveraLineupPage(page,source.url,source,['The Strokes'],'2026-12-07').length,0);
  assert.equal(primaveraLineupPage('<script>window.__INITIAL_DATA__ = {oops}</script>',source.url,source,['The Strokes']).length,0);
+});
+test('Live Nation artist cards establish a dated Brazilian concert without JSON-LD',()=>{
+ const artistPage='<ul data-testid="aedp-events-list">'
+  +'<li data-testid="aedp-event"><a href="/event/foo-fighters-bh-tickets-edp123"><time dateTime="2027-02-18T00:00:00.000Z">18</time><h3 data-testid="aedp-event-information-block-venuedetails">Belo Horizonte<span></span>Arena MRV</h3><h4 data-testid="aedp-event-information-block-venuedetails">Foo Fighters: Take Cover Tour 2027</h4></a></li>'
+  +'<li data-testid="aedp-event"><a href="/event/foo-fighters-tribute"><time dateTime="2027-03-01T00:00:00.000Z">1</time><h3 data-testid="aedp-event-information-block-venuedetails">São Paulo</h3><h4 data-testid="aedp-event-information-block-venuedetails">Foo Fighters Tribute</h4></a></li>'
+  +'<li data-testid="aedp-event"><a href="https://untrusted.example/show"><time dateTime="2027-03-02T00:00:00.000Z">2</time><h3 data-testid="aedp-event-information-block-venuedetails">São Paulo</h3><h4 data-testid="aedp-event-information-block-venuedetails">Foo Fighters</h4></a></li></ul>';
+ const result=liveNationArtistPage(artistPage,url,source,['Foo Fighters','Fighters'],'2026-11-28');
+ assert.deepEqual(result.map(item=>[item.artist,item.startsAt,item.city,item.url]),[['Foo Fighters','2027-02-18','Belo Horizonte','https://www.livenation.com.br/event/foo-fighters-bh-tickets-edp123']]);
+ assert.equal(liveNationArtistPage(artistPage,url,source,['Foo Fighters'],'2027-04-01').length,0);
+ assert.equal(liveNationArtistPage(artistPage,url,OFFICIAL_SOURCES.find(s=>s.id==='30e'),['Foo Fighters'],'2026-11-28').length,0);
 });
 test('Nested JSON-LD reads a sold-out future concert despite an old publication date',()=>{
  const events=parse({'@graph':[{'@type':'WebPage',datePublished:'2020-01-01'},event]});
@@ -92,12 +102,12 @@ test('Candidate links read image alt labels, deduplicate and block arbitrary des
  assert.equal(officialURL('https://www.livenation.com.br:8080/'),null);
  assert.equal(officialURL('https://www.livenation.com.br.evil.example/'),null);
 });
-test('Collector follows at most two details and keeps blocked-source warnings without fake events',async()=>{
+test('Collector follows several distinct details and keeps blocked-source warnings without fake events',async()=>{
  const requests=[];
  const found=await collectSource(source,['Sepultura'],['BR'],async input=>{
   requests.push(String(input));return new Response(requests.length===1?'<a href="/one">Sepultura</a><a href="/two">Sepultura</a><a href="/three">Sepultura</a>':html({...event,startDate:'2099-05-01'}));
  });
- assert.equal(requests.length,3);assert.equal(found.events.length,2);assert.equal(found.candidates.length,3);
+ assert.equal(requests.length,4);assert.equal(found.events.length,3);assert.equal(found.candidates.length,3);
  const denied=await collectSource(source,['Sepultura'],['BR'],async()=>new Response('',{status:403}));
  assert.equal(denied.events.length,0);assert.match(denied.warnings[0],/HTTP 403/);
  const challenge=await collectSource(source,['Sepultura'],['BR'],async()=>new Response('<title>Just a moment</title>'));

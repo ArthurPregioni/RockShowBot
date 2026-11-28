@@ -66,6 +66,33 @@ export function primaveraLineupPage(html:string,pageURL:string,source:RadarSourc
   }
   walk(data);return found;
 }
+// Live Nation's artist pages publish individual dated cards without JSON-LD.
+// Read only cards inside the official artist-event list; the tour heading itself
+// is not evidence that any particular date belongs to an artist.
+export function liveNationArtistPage(html:string,pageURL:string,source:RadarSource,artists:string[],today?:string):ShowEvent[] {
+  if(source.id!=="live-nation-br")return [];
+  const list=[...elements(html,"ul",/data-testid\s*=\s*["']aedp-events-list["']/i)][0];
+  if(!list)return [];
+  const found:ShowEvent[]=[];
+  for(const card of elements(list.body,"li",/data-testid\s*=\s*["']aedp-event["']/i)) {
+    const link=[...elements(card.body,"a",/\bhref\s*=/i)][0];
+    const time=[...elements(card.body,"time",/\bdatetime\s*=/i)][0];
+    const heading=[...elements(card.body,"h4",/data-testid\s*=\s*["']aedp-event-information-block-venuedetails["']/i)][0];
+    const place=[...elements(card.body,"h3",/data-testid\s*=\s*["']aedp-event-information-block-venuedetails["']/i)][0];
+    const date=time?.tag.match(/\bdatetime\s*=\s*["'](\d{4}-\d{2}-\d{2})/i)?.[1];
+    const url=link&&officialURL(link.tag.match(/\bhref\s*=\s*["']([^"']+)/i)?.[1]||"",pageURL);
+    const title=heading&&text(heading.body),city=place&&text(place.body.split(/<span\b/i)[0]);
+    if(!date||!upcomingDate(date,today)||!url||!title||!city)continue;
+    for(const artist of artists) {
+      // A tour can be called "Take Cover" without being a cover act. The
+      // artist-specific official card bills the exact name before the colon.
+      const [head,remainder]=title.split(":",2),subject=normalize(remainder||"");
+      const exactTour=normalize(head)===normalize(artist)&&!!remainder&&!/^(?:a |uma )?(?:tribute|tributo|homenagem|cover band)\b/.test(subject);
+      if(namesArtist(title,artist)||exactTour)found.push({artist,title,country:"BR",city,startsAt:date,url,source:source.name,status:"listed"});
+    }
+  }
+  return found;
+}
 export function officialPage(html:string,pageURL:string,source:RadarSource,artists:string[],countries:string[],today?:string):SourcePage {
   const events:ShowEvent[]=[],candidates:SourcePage["candidates"]=[];
   const objects:Record<string,unknown>[]=[];
@@ -184,9 +211,10 @@ export async function collectSource(source:RadarSource,artists:string[],countrie
     else {
       if(source.id.startsWith("primavera-")&&countries.some(country=>source.countries.includes(country)))events.push(...primaveraLineupPage(page.html,page.url,source,artists));
       const result=officialPage(page.html,page.url,source,artists,countries);events.push(...result.events);candidates.push(...result.candidates);
-      // Bounded requests: two event detail pages per source; the cloud research follows the rest.
-      for(const url of [...new Set(candidates.map(item=>item.url))].slice(0,2)) {
-        try{const detail=await readPage(url,transport);inspected.push(detail.url);events.push(...officialPage(detail.html,detail.url,source,artists,countries).events);}
+      // Inspect several distinct artist pages; the first two links often cover
+      // only one tour or contain no structured data at all.
+      for(const url of [...new Set(candidates.map(item=>item.url))].slice(0,6)) {
+        try{const detail=await readPage(url,transport);inspected.push(detail.url);events.push(...officialPage(detail.html,detail.url,source,artists,countries).events);if(countries.includes("BR"))events.push(...liveNationArtistPage(detail.html,detail.url,source,artists));}
         catch(error){warnings.push(`${source.name}: ${url} — ${(error as Error).message}.`);}
       }
     }
