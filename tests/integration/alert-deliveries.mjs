@@ -8,7 +8,7 @@ let original;const name='RSB Alert QA '+Date.now();
 async function post(path,data,status=200){const response=await client.request.post(base+'/api/'+path,{headers:{Origin:base},data});assert.equal(response.status(),status,await response.text());return response.json();}
 async function context(){return (await(await client.request.get(base+'/api/automation/context')).json());}
 try{
- await page.goto(base+'/signin-with-chatgpt?return_to=/');await page.getByText('22 fontes oficiais',{exact:true}).waitFor();original=(await context()).settings;
+ await page.goto(base+'/signin-with-chatgpt?return_to=/');await page.getByText(/\d+ fontes oficiais/).waitFor();original=(await context()).settings;
  // A country unused by the local development fixtures isolates this flow without deleting user data.
  await post('settings',{email:'qa-alerts@example.test',notifications:true,countries:['SR']});
  for(const band of [name,name+' Cohead',name+' Later'])await post('artists',{name:band});
