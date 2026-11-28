@@ -1,22 +1,36 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {OFFICIAL_SOURCES,JOURNALISM_SOURCES,sourcesForCountries,officialURL,isJournalism} from '../../src/features/radar/sources.ts';
-import {officialPage,collectSource,fleschItems,fleschPublicPage,sourceBatch} from '../../src/features/radar/discovery.ts';
+import {officialPage,collectSource,fleschItems,fleschPublicPage,primaveraLineupPage,sourceBatch} from '../../src/features/radar/discovery.ts';
 const source=OFFICIAL_SOURCES.find(s=>s.id==='live-nation-br');
 const url=source.url;
 const event={"@type":"MusicEvent",name:'Sepultura live',startDate:'2030-05-01T20:00:00-03:00',performer:{name:'Sepultura'},location:{name:'Casa',address:{addressCountry:'BR',addressLocality:'São Paulo'}},url:'/show/sepultura',offers:{availability:'https://schema.org/SoldOut'}};
 const html=(...values)=>values.map(value=>`<script type="application/ld+json">${JSON.stringify(value)}</script>`).join('');
 const parse=(...values)=>officialPage(html(...values),url,source,['Sepultura'],['BR'],'2026-10-29').events;
 
-test('Catalog has 22 distinct official organizations plus Flesch, with country filtering',()=>{
- assert.equal(OFFICIAL_SOURCES.length,22);assert.equal(new Set(OFFICIAL_SOURCES.map(s=>s.id)).size,22);
- assert.equal(new Set(OFFICIAL_SOURCES.map(s=>new URL(s.url).hostname)).size,22);
+test('Catalog has official organizations and festival editions plus Flesch, with country filtering',()=>{
+ assert.equal(OFFICIAL_SOURCES.length,23);assert.equal(new Set(OFFICIAL_SOURCES.map(s=>s.id)).size,23);
+ assert.equal(new Set(OFFICIAL_SOURCES.map(s=>new URL(s.url).hostname)).size,23);
  assert.equal(JOURNALISM_SOURCES.length,1);assert.equal(JOURNALISM_SOURCES[0].name,'José Norberto Flesch');
  assert.ok(sourcesForCountries(['CL']).official.every(s=>s.countries.includes('CL')));
  assert.equal(sourcesForCountries(['CL']).journalism.length,0);
  assert.deepEqual(sourcesForCountries(['GY']),{official:[],journalism:[]});
  let offset=0,ids=[];do{const part=sourceBatch(['BR','AR','CL','CO','PE','UY','PY','EC','BO','VE'],offset);assert.ok(part.batch.length<=2);ids.push(...part.batch.map(s=>s.id));offset=part.nextOffset;}while(offset!==null);
- assert.equal(new Set(ids).size,23);
+ assert.equal(new Set(ids).size,24);
+});
+test('Primavera confirms each artist only on its published day and ignores other editions or undated lineups',()=>{
+ const source=OFFICIAL_SOURCES.find(s=>s.id==='primavera-sp');
+ const data={components:[{type:'LineupList',eventSlug:'primavera-sound-2026-sao-paulo',blocks:[
+  {title:{en:'SATURDAY 5 dec'},artists:[{artistName:'The Strokes'},{artistName:'Big Time Rush'}]},
+  {title:{en:'SUNDAY 6 dec'},artists:[{artistName:'The Killers'}]},
+  {title:{en:'Lineup completo'},artists:[{artistName:'Sepultura'}]},
+ ]},{type:'LineupList',eventSlug:'primavera-cidade-2026-sao-paulo',blocks:[{title:{en:'SATURDAY 5 dec'},artists:[{artistName:'Sepultura'}]}]}]};
+ const page=`<script>window.__INITIAL_DATA__ = ${JSON.stringify(data)}</script>`;
+ const result=primaveraLineupPage(page,source.url,source,['The Strokes','Rush','The Killers','Sepultura'],'2026-11-27');
+ assert.deepEqual(result.map(item=>[item.artist,item.startsAt,item.city,item.status]),[
+  ['The Strokes','2026-12-05','São Paulo','listed'],['The Killers','2026-12-06','São Paulo','listed']]);
+ assert.equal(primaveraLineupPage(page,source.url,source,['The Strokes'],'2026-12-07').length,0);
+ assert.equal(primaveraLineupPage('<script>window.__INITIAL_DATA__ = {oops}</script>',source.url,source,['The Strokes']).length,0);
 });
 test('Nested JSON-LD reads a sold-out future concert despite an old publication date',()=>{
  const events=parse({'@graph':[{'@type':'WebPage',datePublished:'2020-01-01'},event]});

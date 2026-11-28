@@ -9,6 +9,7 @@
     {"id":"ticketmaster-br","name":"Ticketmaster Brasil","kind":"ticketing","countries":["BR"],"url":"https://www.ticketmaster.com.br/"},
     {"id":"livepass","name":"Livepass","kind":"ticketing","countries":["BR"],"url":"https://www.livepass.com.br/"},
     {"id":"lolla-br","name":"Lollapalooza Brasil","kind":"festival","countries":["BR"],"url":"https://www.lollapaloozabr.com/"},
+    {"id":"primavera-sp","name":"Primavera Sound São Paulo","kind":"festival","countries":["BR"],"url":"https://www.primaverasound.com/pt/sao-paulo"},
     {"id":"rock-in-rio","name":"Rock in Rio Brasil","kind":"festival","countries":["BR"],"url":"https://rockinrio.com/rio/pt-br/"},
     {"id":"df","name":"DF Entertainment","kind":"promoter","countries":["AR"],"url":"https://www.dfentertainment.com/"},
     {"id":"allaccess","name":"AllAccess","kind":"ticketing","countries":["AR"],"url":"https://www.allaccess.com.ar/"},

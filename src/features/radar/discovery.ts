@@ -29,6 +29,43 @@ function countryCode(value:unknown) {
   return /^[A-Z]{2}$/.test(name)?name:aliases[normalize(name)]||Object.entries(COUNTRY_NAMES).find(([,label])=>normalize(label)===normalize(name))?.[0]||"";
 }
 export type SourcePage = {events:ShowEvent[];candidates:{artist:string;url:string;title:string}[]};
+// Primavera publishes its confirmed daily lineup as serialized page data, not JSON-LD.
+// The edition year comes from the lineup's eventSlug and the day/month from that same
+// lineup block. Never infer a performance day from a multi-day festival's date range.
+export function primaveraLineupPage(html:string,pageURL:string,source:RadarSource,artists:string[],today?:string):ShowEvent[] {
+  if(source.id!=="primavera-sp")return [];
+  const script=html.match(/window\.__INITIAL_DATA__\s*=\s*(\{[\s\S]*?\})\s*<\/script>/)?.[1];
+  if(!script)return [];
+  let data:unknown;try{data=JSON.parse(script);}catch{return [];}
+  const city="São Paulo",country="BR",slugCity="sao-paulo";
+  const months:Record<string,string>={jan:"01",ene:"01",feb:"02",fev:"02",mar:"03",apr:"04",abr:"04",may:"05",mai:"05",jun:"06",jul:"07",aug:"08",ago:"08",sep:"09",set:"09",oct:"10",out:"10",nov:"11",dec:"12",dez:"12",dic:"12"};
+  const found:ShowEvent[]=[],seen=new Set<string>();let visited=0;
+  function walk(input:unknown,depth=0) {
+    if(!input||typeof input!=="object"||depth>16||visited++>20000)return;
+    if(Array.isArray(input)){input.forEach(item=>walk(item,depth+1));return;}
+    const value=record(input);
+    if(value.type==="LineupList"&&typeof value.eventSlug==="string") {
+      const edition=value.eventSlug.match(new RegExp(`^primavera-sound-(20\\d{2})-${slugCity}$`));
+      if(edition)for(const block of array(value.blocks)) {
+        const item=record(block),title=record(item.title);
+        const label=String(title.en||title.es||title.pt||"");
+        const dateParts=normalize(label).match(/\b(\d{1,2})\s+(jan|ene|feb|fev|mar|apr|abr|may|mai|jun|jul|aug|ago|sep|set|oct|out|nov|dec|dez|dic)\w*\b/);
+        if(!dateParts)continue;
+        const date=`${edition[1]}-${months[dateParts[2]]}-${dateParts[1].padStart(2,"0")}`;
+        if(!upcomingDate(date,today))continue;
+        for(const performer of array(item.artists)) {
+          const name=String(record(performer).artistName||"");
+          const artist=artists.find(candidate=>normalize(candidate)===normalize(name));
+          if(!artist||seen.has(artist+"|"+date))continue;
+          seen.add(artist+"|"+date);
+          found.push({artist,title:`${artist} no Primavera Sound ${city} ${edition[1]}`,country,city,startsAt:date,url:pageURL,source:source.name,status:"listed"});
+        }
+      }
+    }
+    for(const nested of Object.values(value))if(typeof nested==="object")walk(nested,depth+1);
+  }
+  walk(data);return found;
+}
 export function officialPage(html:string,pageURL:string,source:RadarSource,artists:string[],countries:string[],today?:string):SourcePage {
   const events:ShowEvent[]=[],candidates:SourcePage["candidates"]=[];
   const objects:Record<string,unknown>[]=[];
@@ -145,6 +182,7 @@ export async function collectSource(source:RadarSource,artists:string[],countrie
     inspected.push(page.url);
     if(source.kind==="journalist")events.push(...(page.url.includes("/feeds/")?fleschItems(page.html,artists,countries):fleschPublicPage(page.html,artists,countries)));
     else {
+      if(source.id.startsWith("primavera-")&&countries.some(country=>source.countries.includes(country)))events.push(...primaveraLineupPage(page.html,page.url,source,artists));
       const result=officialPage(page.html,page.url,source,artists,countries);events.push(...result.events);candidates.push(...result.candidates);
       // Bounded requests: two event detail pages per source; the cloud research follows the rest.
       for(const url of [...new Set(candidates.map(item=>item.url))].slice(0,2)) {
@@ -153,7 +191,7 @@ export async function collectSource(source:RadarSource,artists:string[],countrie
       }
     }
   }catch(error){warnings.push(`${source.name}: ${(error as Error).message}. Complementar pela pesquisa pública.`);}
-  return {source:source.id,name:source.name,events,candidates,inspected,warnings,coverage:source.kind==="journalist"?"recent public feed or public channel page; partial coverage":"structured data and up to two detail pages; cloud research required for completeness"};
+  return {source:source.id,name:source.name,events,candidates,inspected,warnings,coverage:source.kind==="journalist"?"recent public feed or public channel page; partial coverage":source.id.startsWith("primavera-")?"official dated festival lineup plus structured event data":"structured data and up to two detail pages; partial coverage"};
 }
 export function sourceBatch(countries:string[],offset:number) {
   const relevant=sourcesForCountries(countries),sources=[...relevant.official,...relevant.journalism];
