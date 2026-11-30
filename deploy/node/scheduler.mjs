@@ -10,6 +10,7 @@ export function scanSlot(time){
 }
 export function startScheduler({port,token,database,accounts,localDatabase,fetcher=fetch,transport=smtpRequest,clock=Date.now}){
  let busy=false,currentOwner="local-owner";
+ const confirmationsOnly=process.env.ROCKSHOWBOT_CONFIRMATIONS_ONLY==='true';
  const postponed=new Map(),warned=new Map();
  database.exec('CREATE TABLE IF NOT EXISTS node_jobs(slot TEXT PRIMARY KEY,status TEXT NOT NULL,started_at TEXT DEFAULT CURRENT_TIMESTAMP,finished_at TEXT)');
  database.exec('CREATE TABLE IF NOT EXISTS node_resends(id TEXT PRIMARY KEY,count INTEGER NOT NULL,since INTEGER NOT NULL)');
@@ -50,7 +51,7 @@ export function startScheduler({port,token,database,accounts,localDatabase,fetch
    try{const messageId=await send(message);await api('confirmations/ack',{id:confirmation.id,messageId});settled(confirmation.id);}
    catch(error){if(error.uncertain===false)postpone(confirmation.id);await api('confirmations/error',{id:confirmation.id,status:error.uncertain===false?'pending':'unknown',error:'SMTP sem confirmação; confira o provedor antes de reenviar.'});}
   }
-  for(let batch=0;batch<2;batch++){
+  if(!confirmationsOnly)for(let batch=0;batch<2;batch++){
    const result=await api('alerts/prepare',{});if(!result.delivery)break;
    if(result.needsReconciliation&&!await release('alerts',result.delivery.id))break;
    if(waiting(result.delivery.id))break;
@@ -81,11 +82,11 @@ export function startScheduler({port,token,database,accounts,localDatabase,fetch
    // Each account fails on its own, and everyone's mail goes out before the long scans start.
    const each=async work=>{for(const account of list){currentOwner=account.id;try{await work(account);}catch(error){console.error(`Rotina local (${account.username}):`,error.message);}}};
    await each(async account=>{localDatabase(account.id).migrate(migrations);await mail();});
-   await each(async account=>{if(await scan(['scan',account.id,slot].join('-')))await mail();});
+   if(!confirmationsOnly)await each(async account=>{if(await scan(['scan',account.id,slot].join('-')))await mail();});
   }catch(error){console.error('Rotina local:',error.message);}finally{busy=false;}
  }
  database.prepare("INSERT INTO bot_settings(id,schedule) VALUES(1,'active') ON CONFLICT(id) DO UPDATE SET schedule='active'").run();
  const timer=setInterval(tick,60000),first=setTimeout(tick,5000);timer.unref();first.unref();
- console.log('Rotina nativa: buscas às 09h/21h de Brasília; confirmações de preferências a cada minuto.');
+ console.log(confirmationsOnly?'Rotina nativa: somente confirmações de preferências a cada minuto.':'Rotina nativa: buscas às 09h/21h de Brasília; confirmações de preferências a cada minuto.');
  return {tick,stop:()=>{clearInterval(timer);clearTimeout(first);}};
 }
