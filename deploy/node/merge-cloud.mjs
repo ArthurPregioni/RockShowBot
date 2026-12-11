@@ -27,6 +27,8 @@ try{
    db.prepare("UPDATE show_events SET title=?,city=?,url=?,source=?,status='listed',identity_key=?,published_at=?,suppress_reason='' WHERE id=?").run(event.title,event.city,event.url,event.source,event.identity_key,event.published_at||'',existing.id);
   }
   if(event.status===existing.status||event.status==='listed')db.prepare('UPDATE show_events SET notified=MAX(notified,?) WHERE id=?').run(event.notified,existing.id);
+  // An "I'm going" mark from either side is kept.
+  if(event.going)db.prepare('UPDATE show_events SET going=1 WHERE id=?').run(existing.id);
  }
  for(const receipt of data.tables.alert_receipts)insert('alert_receipts',receipt);
  for(const item of data.tables.alert_deliveries){

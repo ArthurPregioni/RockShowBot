@@ -1,7 +1,7 @@
 import {normalize,webURL,todayInBrazil,COUNTRY_NAMES} from "./bot.ts";
 import {emailLayout,emailLink,htmlEscape} from './email.ts';
 
-export type StoredEvent={id:string;artist:string;title:string;country:string;city:string;starts_at:string;url:string;source:string;status:string;notified:number;identity_key?:string;published_at?:string;suppress_reason?:string;created_at?:string};
+export type StoredEvent={id:string;artist:string;title:string;country:string;city:string;starts_at:string;url:string;source:string;status:string;notified:number;identity_key?:string;published_at?:string;suppress_reason?:string;created_at?:string;going?:number};
 export function canonicalCity(city:string,country:string){
   let value=normalize(city.split(/[,/|(]|\s[-–—]\s/)[0]);
   const aliases:Record<string,string>={"santiago de chile":"santiago","cidade de buenos aires":"buenos aires","ciudad autonoma de buenos aires":"buenos aires",caba:"buenos aires","sao paulo sp":"sao paulo","buenos aires argentina":"buenos aires"};

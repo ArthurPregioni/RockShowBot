@@ -62,6 +62,15 @@ try{
  const realRumor={...falseNews,title:band+' pode fazer show no Brasil',country:'BR',url:'https://news.example/rumor'};
  assert.equal((await(await api(owner,'/api/events',{events:[realRumor]})).json()).added,1);
  assert.ok((await(await api(owner,'/api/dashboard')).json()).events.some(e=>e.artist===band&&e.status==='unverified'));
+ // "I'm going" from the card: highlighted, counted in its filter and kept after a reload.
+ const rumorId=(await(await api(owner,'/api/dashboard')).json()).events.find(e=>e.artist===band&&e.status==='unverified').id;
+ const radar=await owner.newPage();await radar.goto(base+'/');
+ const card=radar.locator('.event-card').filter({hasText:band+' pode fazer show no Brasil'});
+ await card.getByRole('button',{name:'Marcar eu vou'}).click();await card.locator('.going-tag').waitFor();
+ assert.equal(await card.getAttribute('data-going'),'true');await radar.getByRole('button',{name:'Eu vou · 1'}).waitFor();
+ await radar.reload();await radar.locator('.event-card[data-going="true"]').filter({hasText:band}).waitFor();await radar.close();
+ assert.equal((await(await api(owner,'/api/dashboard')).json()).events.find(e=>e.id===rumorId).going,1);
+ await api(owner,'/api/events/going',{id:rumorId,going:'sim'},400);
  const pending=(await(await api(owner,'/api/automation/alerts/prepare',{})).json()).delivery;assert.equal(pending.possibilities,1);assert.match(pending.body,/pode fazer show no Brasil/);
  // A stale, prepared email must fail the final eligibility check when evidence changes.
  const changed=new SQLiteBinding(path.join(temporary,'web.db'));

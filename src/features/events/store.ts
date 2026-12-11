@@ -28,11 +28,13 @@ export async function reconcileEvents(){
   for(const [key,group] of groups){
     const winner=preferredEvent(group),duplicates=group.filter(e=>e.id!==winner.id);
     const notified=group.some(e=>e.notified&&e.status===winner.status)?1:0;
-    if(duplicates.length||winner.identity_key!==key||winner.notified!==notified){
+    // The owner's "I'm going" mark follows the show to the row that survives the consolidation.
+    const going=group.some(e=>e.going)?1:0;
+    if(duplicates.length||winner.identity_key!==key||winner.notified!==notified||(winner.going||0)!==going){
       const statements=duplicates.map(e=>db.prepare("UPDATE show_events SET status='duplicate',identity_key=?,suppress_reason=? WHERE id=?").bind("duplicate:"+e.id,"Duplicata consolidada em "+winner.id,e.id));
       // An archived row can still hold this key after a normalisation change; the unique index would then reject the winner on every request.
       statements.push(db.prepare("UPDATE show_events SET identity_key='archived:'||id WHERE identity_key=? AND id<>? AND status NOT IN ('listed','reported','unverified')").bind(key,winner.id));
-      statements.push(db.prepare("UPDATE show_events SET identity_key=?,city=?,notified=MAX(notified,?) WHERE id=?").bind(key,winner.city,notified,winner.id));
+      statements.push(db.prepare("UPDATE show_events SET identity_key=?,city=?,notified=MAX(notified,?),going=MAX(going,?) WHERE id=?").bind(key,winner.city,notified,going,winner.id));
       changes.push(...statements);
     }
   }
@@ -41,10 +43,16 @@ export async function reconcileEvents(){
   const suppressed=active.flatMap(event=>{const reason=suppressReason(event,active);return reason?[db.prepare("UPDATE show_events SET status='superseded',suppress_reason=? WHERE id=? AND status IN ('unverified','reported')").bind(reason,event.id)]:[];});
   for(let offset=0;offset<suppressed.length;offset+=80)await db.batch(suppressed.slice(offset,offset+80));
 }
+// Marks or clears "I'm going" on one show; the dashboard lists marked shows first.
+export async function markGoing(id:unknown,going:unknown){
+  if(typeof id!=="string"||!id||typeof going!=="boolean")throw new UserError("Show inválido.");
+  const result=await database().prepare("UPDATE show_events SET going=? WHERE id=? AND status IN ('listed','reported','unverified')").bind(going?1:0,id).run();
+  if(!result.meta.changes)throw new UserError("Show não encontrado. Atualize a página.",404);
+}
 export async function visibleEvents(countries:string[],limit=300){
   await reconcileEvents();
   // The identity key starts with the normalised artist name, so an artist added again with another spelling keeps its events.
-  return (await database().prepare("SELECT * FROM show_events WHERE status IN ('listed','reported','unverified') AND (starts_at='' OR starts_at>=?) AND country IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM watch_artists a WHERE substr(show_events.identity_key,1,length(a.normalized)+1)=a.normalized||'|') ORDER BY CASE WHEN status='listed' THEN 0 ELSE 1 END,CASE WHEN starts_at='' THEN 1 ELSE 0 END,starts_at,artist LIMIT ?").bind(todayInBrazil(),JSON.stringify(countries),Math.min(10000,Math.max(1,limit))).all<StoredEvent>()).results;
+  return (await database().prepare("SELECT * FROM show_events WHERE status IN ('listed','reported','unverified') AND (starts_at='' OR starts_at>=?) AND country IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM watch_artists a WHERE substr(show_events.identity_key,1,length(a.normalized)+1)=a.normalized||'|') ORDER BY going DESC,CASE WHEN status='listed' THEN 0 ELSE 1 END,CASE WHEN starts_at='' THEN 1 ELSE 0 END,starts_at,artist LIMIT ?").bind(todayInBrazil(),JSON.stringify(countries),Math.min(10000,Math.max(1,limit))).all<StoredEvent>()).results;
 }
 export async function storeEvents(input:ShowEvent[],artists:{name:string;normalized:string}[],countries:string[]){
   if(!Array.isArray(input)||input.length>100)throw new UserError("Envie até 100 eventos por vez.");

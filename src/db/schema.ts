@@ -29,6 +29,7 @@ export const events = sqliteTable("show_events", {
   identityKey:text("identity_key").notNull().default(""),
   publishedAt:text("published_at").notNull().default(""),
   suppressReason:text("suppress_reason").notNull().default(""),
+  going:integer("going").notNull().default(0),
 },table=>[uniqueIndex("events_identity_unique").on(table.identityKey).where(sql`${table.identityKey} <> ''`)]);
 
 export const alertDeliveries=sqliteTable("alert_deliveries",{

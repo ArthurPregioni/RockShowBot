@@ -100,7 +100,7 @@ const runtime=new URL('../../deploy/node/runtime.mjs',import.meta.url).href;
 register('data:text/javascript,'+encodeURIComponent(`export async function resolve(specifier,context,next){if(specifier==='cloudflare:workers')return {url:${JSON.stringify(runtime)},shortCircuit:true};try{return await next(specifier,context);}catch(error){if(error.code==='ERR_MODULE_NOT_FOUND'&&specifier.startsWith('.'))return next(specifier+'.ts',context);throw error;}}`));
 const directory=mkdtempSync(join(tmpdir(),'rockshowbot-alerts-'));process.env.DATABASE_PATH=join(directory,'web.db');
 const {localDatabase}=await import(runtime);
-const {storeEvents,visibleEvents,reconcileEvents}=await import('../../src/features/events/store.ts');
+const {storeEvents,visibleEvents,reconcileEvents,markGoing}=await import('../../src/features/events/store.ts');
 const {pendingAlerts}=await import('../../src/features/events/deliveries.ts');
 const binding=localDatabase();binding.migrate(fileURLToPath(new URL('../../drizzle',import.meta.url)));
 after(()=>{binding.connection.close();rmSync(directory,{recursive:true,force:true});});
@@ -163,4 +163,22 @@ test('An archived row that still holds the new identity key of a show does not b
  await reconcileEvents();
  assert.deepEqual(rows('SELECT id,identity_key FROM show_events ORDER BY id').map(row=>row.id+' = '+row.identity_key),['active = metallica|BR|2099-05-01|rio de janeiro','archived = archived:archived']);
  assert.equal((await visibleEvents(['BR'])).length,1);
+});
+test('A show marked "I\'m going" comes first, keeps the mark when found again and hands it to the row that survives',async()=>{
+ const watch=watching('Metallica'),later={...listed,startsAt:'2099-06-01',url:'https://www.ticketmaster.com.br/event/m2'};
+ assert.equal(await storeEvents([listed,later],watch,['BR']),2);
+ const second=(await visibleEvents(['BR'])).find(event=>event.starts_at==='2099-06-01');
+ await markGoing(second.id,true);
+ assert.deepEqual((await visibleEvents(['BR'])).map(event=>[event.starts_at,event.going]),[['2099-06-01',1],['2099-05-01',0]]);
+ // Another source finds the same show: the mark stays.
+ assert.equal(await storeEvents([{...later,city:'Rio de Janeiro - RJ',url:'https://www.livenation.com.br/show/m2',source:'Live Nation Brasil'}],watch,['BR']),0);
+ assert.equal(rows("SELECT going FROM show_events WHERE id=?",second.id)[0].going,1);
+ await markGoing(second.id,false);
+ // A duplicate holding the mark is consolidated into the row that stays, which keeps the mark.
+ run("INSERT INTO show_events(id,artist,title,country,city,starts_at,url,source,status,going) VALUES('zz-copy','Metallica','Metallica','BR','Rio de Janeiro','2099-05-01','https://other.example/m1','Outra','listed',1)");
+ const shows=await visibleEvents(['BR']);
+ assert.deepEqual(shows.map(event=>[event.starts_at,event.going]),[['2099-05-01',1],['2099-06-01',0]]);
+ assert.notEqual(shows[0].id,'zz-copy');assert.equal(rows("SELECT status FROM show_events WHERE id='zz-copy'")[0].status,'duplicate');
+ await assert.rejects(()=>markGoing('zz-copy',true),/não encontrado/);
+ await assert.rejects(()=>markGoing(second.id,'yes'),/inválido/);
 });

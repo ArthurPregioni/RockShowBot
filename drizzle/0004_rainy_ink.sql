@@ -1,0 +1,1 @@
+ALTER TABLE `show_events` ADD `going` integer DEFAULT 0 NOT NULL;

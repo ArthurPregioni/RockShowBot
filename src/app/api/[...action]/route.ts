@@ -1,6 +1,7 @@
 import {freezeCloud} from '../../../features/migration/cloud';
 import {migrationDestination} from '../../../core/migration';
 import {pendingAlerts,prepareAlert,claimAlert,acknowledgeAlert,alertFailure,alertHistory} from "../../../features/events/deliveries";
+import {markGoing} from "../../../features/events/store";
 import {savePreferences,pendingConfirmations,claimConfirmation,acknowledgeConfirmation,confirmationFailure} from "../../../features/preferences/confirmations";
 import { musicAction } from "../../../features/music/imports";
 import { sourcesForCountries } from "../../../features/radar/sources";
@@ -108,6 +109,10 @@ async function handle(request: Request, context: {params: Promise<{action:string
     if (action === "scan" || action === "automation/scan") return json(await scan(Number(body.offset || 0)));
     if (action === "sources/scan" || action === "automation/sources/scan") return json(await scanOfficialSources(Number(body.offset||0)));
     if (action === "events" || action === "automation/events") return json({added:await saveEvents((body.events || []) as ShowEvent[])});
+    if (action === "events/going") {
+      await markGoing(body.id,body.going);
+      return json({ok:true});
+    }
     if (action === "events/remove") {
       await database().prepare("DELETE FROM show_events WHERE id=?").bind(String(body.id)).run();
       return json({ok:true});
