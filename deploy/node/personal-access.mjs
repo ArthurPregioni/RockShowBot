@@ -6,7 +6,7 @@ export function personalAccessConfig(origin,env=process.env){
  const targets=JSON.parse(env.PERSONAL_ACCESS_TARGETS||'{}');
  for(const [name,value] of Object.entries(targets)){
   const url=new URL(value);
-  if(!['casahub','financas'].includes(name)||url.protocol!=='https:'||!url.hostname.endsWith('.'+domain)||url.port||url.pathname!=='/'||url.search||url.hash||url.username||url.password)throw Error('Invalid personal access target');
+  if(!['casahub','financas','wellness'].includes(name)||url.protocol!=='https:'||!url.hostname.endsWith('.'+domain)||url.port||url.pathname!=='/'||url.search||url.hash||url.username||url.password)throw Error('Invalid personal access target');
  }
  return {domain,targets};
 }

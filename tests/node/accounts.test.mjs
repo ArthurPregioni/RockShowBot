@@ -14,4 +14,8 @@ test('An account e-mail is exactly one mailbox',async()=>{
 test('Account page renders without hub links when no personal target is configured',()=>{
  assert.ok(!accountHTML([],true,'',{}).includes('centrais pessoais'));assert.ok(!accountHTML([],true,'',null).includes('centrais pessoais'));
  assert.match(accountHTML([],true,'',{financas:'https://financas.qa.example.test/'}),/href="https:\/\/financas\.qa\.example\.test\/access"/);
+ const all=accountHTML([],true,'',{casahub:'https://casahub.qa.example.test/',financas:'https://financas.qa.example.test/',wellness:'https://wellness.qa.example.test/'});
+ for(const name of ['CasaHub','Finanças','Wellness'])assert.ok(all.includes('>'+name+'</a>'));assert.ok(!all.includes('três'));
+ const wellness=accountHTML([],true,'',{wellness:'https://wellness.qa.example.test/'});
+ assert.match(wellness,/<a href="https:\/\/wellness\.qa\.example\.test\/">Wellness<\/a>/);assert.ok(!wellness.includes('Aparelhos conectados'));
 });

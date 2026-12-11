@@ -1,12 +1,12 @@
 # Acesso unificado opcional
 
-Esta integração é para instalações em que RockShowBot, CasaHub e Finanças são administrados pela mesma pessoa, no mesmo servidor e no mesmo domínio base. Cada projeto continua independente e, por padrão, usa seu login local.
+Esta integração é para instalações em que RockShowBot, CasaHub, Finanças e Wellness são administrados pela mesma pessoa, no mesmo servidor e no mesmo domínio base. Cada projeto continua independente e, por padrão, usa seu login local.
 
 Quando habilitada, a página de login dos hubs redireciona para o RockShowBot. A senha continua apenas na conta do RockShowBot; nenhum hash ou senha é copiado para os hubs. O acesso pessoal exige a conta `local-owner` com papel `admin`. Outras contas, inclusive outros administradores, não ganham acesso aos hubs.
 
 Cada navegador possui uma sessão própria, persistida no banco central. A sessão expira após **180 dias sem atividade**, com renovação de validade no máximo uma vez por dia. Reiniciar navegador, computador ou serviço preserva sessões válidas. Navegação privativa ou apagar cookies encerra a persistência local. Não há limite de quatro aparelhos.
 
-A opção **Aparelhos conectados**, disponível em `/access`, informa navegador/sistema, criação, último uso e validade. É possível desconectar um navegador ou todos os outros. Sair de um hub revoga a sessão central e encerra o acesso do mesmo navegador aos três aplicativos. Alterar a senha no RockShowBot revoga todas as sessões daquela conta. O nome de um navegador não prova a identidade física de um aparelho.
+A opção **Aparelhos conectados**, disponível em `/access`, informa navegador/sistema, criação, último uso e validade. É possível desconectar um navegador ou todos os outros. Sair de um hub revoga a sessão central e encerra o acesso do mesmo navegador a todos os aplicativos. Alterar a senha no RockShowBot revoga todas as sessões daquela conta. O nome de um navegador não prova a identidade física de um aparelho.
 
 ## Configuração
 
@@ -14,10 +14,10 @@ No ambiente privado do RockShowBot:
 
 ```dotenv
 PERSONAL_ACCESS_DOMAIN=servicos.example.test
-PERSONAL_ACCESS_TARGETS={"casahub":"https://casahub.servicos.example.test/","financas":"https://financas.servicos.example.test/"}
+PERSONAL_ACCESS_TARGETS={"casahub":"https://casahub.servicos.example.test/","financas":"https://financas.servicos.example.test/","wellness":"https://wellness.servicos.example.test/"}
 ```
 
-Em cada hub, acrescente `personal_access` à configuração privada, ajustando `service` para `casahub` ou `financas`:
+Em cada hub, acrescente `personal_access` à configuração privada, ajustando `service` para `casahub`, `financas` ou `wellness`:
 
 ```json
 {
@@ -37,4 +37,4 @@ O cookie compartilhado usa HTTPS, HttpOnly e SameSite=Lax e contém apenas um to
 
 O login central aplica espera progressiva após falhas, por origem e por usuário, persistida entre reinícios, com teto de 15 minutos. Entrar em outra conta não zera a contagem de um usuário, e uma origem que testa muitos usuários também passa a esperar. As sessões válidas nunca são encerradas por falhas de senha, e os limites do gateway continuam ativos.
 
-A origem só é o endereço real do visitante quando o RockShowBot recebe a chave do proxy: `ROCKSHOWBOT_PROXY_KEY` no `node.env`, com o mesmo valor do segredo `ORIGIN_PROXY_KEY` do Worker (veja o [guia de endereço fixo](guides/fixed-address.md)). Com ela, quem erra senhas só atrasa a si mesmo e não há bloqueio global que permita expulsar o proprietário. Sem ela, todos os visitantes chegam como o endereço local do túnel e dividem a mesma espera: alguém errando a senha de propósito atrasa novos logins de todos, inclusive os do proprietário, nos três aplicativos.
+A origem só é o endereço real do visitante quando o RockShowBot recebe a chave do proxy: `ROCKSHOWBOT_PROXY_KEY` no `node.env`, com o mesmo valor do segredo `ORIGIN_PROXY_KEY` do Worker (veja o [guia de endereço fixo](guides/fixed-address.md)). Com ela, quem erra senhas só atrasa a si mesmo e não há bloqueio global que permita expulsar o proprietário. Sem ela, todos os visitantes chegam como o endereço local do túnel e dividem a mesma espera: alguém errando a senha de propósito atrasa novos logins de todos, inclusive os do proprietário, em todos os aplicativos.

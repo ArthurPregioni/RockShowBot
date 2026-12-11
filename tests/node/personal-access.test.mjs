@@ -10,6 +10,9 @@ test('Owner-only shared access validates targets and cookie scope',()=>{
  assert.equal(personalOwner({id:'local-owner',role:'admin'}),true);
  for(const account of [null,{id:'friend',role:'user'},{id:'helper',role:'admin'},{id:'local-owner',role:'user'}])assert.equal(personalOwner(account),false);
  for(const target of ['https://evil.example/','javascript:alert(1)','https://casahub.qa.example.test/path','https://user@casahub.qa.example.test/'])assert.throws(()=>personalAccessConfig(origin,{PERSONAL_ACCESS_DOMAIN:'qa.example.test',PERSONAL_ACCESS_TARGETS:JSON.stringify({casahub:target})}));
+ const all={casahub:'https://casahub.qa.example.test/',financas:'https://financas.qa.example.test/',wellness:'https://wellness.qa.example.test/'};
+ assert.deepEqual(personalAccessConfig(origin,{PERSONAL_ACCESS_DOMAIN:'qa.example.test',PERSONAL_ACCESS_TARGETS:JSON.stringify(all)}).targets,all);
+ for(const targets of [{other:'https://other.qa.example.test/'},{wellness:'https://wellness.evil.example/'},{wellness:'http://wellness.qa.example.test/'}])assert.throws(()=>personalAccessConfig(origin,{PERSONAL_ACCESS_DOMAIN:'qa.example.test',PERSONAL_ACCESS_TARGETS:JSON.stringify(targets)}),/Invalid personal access target/);
  assert.match(personalCookie(config,'opaque'),/Domain=qa.example.test; HttpOnly; Secure; SameSite=Lax; Max-Age=15552000/);
  assert.match(personalCookie(config,'',true),/Max-Age=0$/);
 });
