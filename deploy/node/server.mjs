@@ -59,6 +59,8 @@ server.on('request',async(req,res)=>{
   for(const key of Object.keys(req.headers))if(key.startsWith('oai-authenticated-user-'))delete req.headers[key];
   const browserCookies=cookies(req.headers.cookie);
   const token=browserCookies[sessionCookie]||browserCookies[PERSONAL_COOKIE],owner=sessions.find(token);
+  // The shared hub cookie is only ever named in a response to a browser that already carries it.
+  const staleHub=personal&&browserCookies[PERSONAL_COOKIE]!==undefined?[personalCookie(personal,'',true)]:[];
   let account=owner?accounts.find(owner):null;
   const bearer=Buffer.from(String(req.headers.authorization||''));
   const internal=bearer.length===internalBearer.length&&timingSafeEqual(bearer,internalBearer)&&['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
@@ -70,10 +72,8 @@ server.on('request',async(req,res)=>{
    const allowed=new Set([origin.origin,`http://127.0.0.1:${port}`,`http://localhost:${port}`]);
    if(!allowed.has(req.headers.origin)){html(res,403,'Origem da requisição inválida.');return;}
   }
-  if(url.pathname==='/personal/access'){
-   if(!personal||req.method!=='GET'){html(res,404,'Página não encontrada.');return;}
-   if(!account){redirect(res,'/login?return_to='+encodeURIComponent(safeReturn(req.url)));return;}
-   if(!personalOwner(account)){html(res,403,'Os hubs pessoais são restritos à conta proprietária.');return;}
+  // Other accounts must not learn that personal hubs exist: for them this path is just another unknown page.
+  if(url.pathname==='/personal/access'&&personal&&req.method==='GET'&&!internal&&personalOwner(account)){
    const service=url.searchParams.get('service')||'',target=Object.hasOwn(personal.targets,service)?personal.targets[service]:null;
    if(!target){html(res,400,'Central inválida.');return;}
    redirect(res,target,[cookie(token),personalCookie(personal,token)]);return;
@@ -81,7 +81,7 @@ server.on('request',async(req,res)=>{
   if(url.pathname==='/signin-with-chatgpt'){redirect(res,'/login?return_to='+encodeURIComponent(safeReturn(url.searchParams.get('return_to'))));return;}
   if(url.pathname==='/signout-with-chatgpt'){
    if(req.method!=='POST'){html(res,200,'<form method="post"><button>Sair do RockShowBot</button></form>');return;}
-   sessions.revoke(token);if(personal)sessions.revoke(browserCookies[PERSONAL_COOKIE]);redirect(res,'/login',personal?[cookie('',true),personalCookie(personal,'',true)]:cookie('',true));return;
+   sessions.revoke(token);if(personal)sessions.revoke(browserCookies[PERSONAL_COOKIE]);redirect(res,'/login',[cookie('',true),...staleHub]);return;
   }
   if(url.pathname==='/register'){
    if(!registrationEnabled){html(res,403,loginPage('O cadastro está fechado. Peça uma conta ao administrador.'));return;}
@@ -101,7 +101,7 @@ server.on('request',async(req,res)=>{
     release=null;
     initializeRadar(created,email);
     if(personal)sessions.revoke(browserCookies[PERSONAL_COOKIE]);
-    redirect(res,'/',personal?[cookie(sessions.create(created.username,req.headers['user-agent'])),personalCookie(personal,'',true)]:cookie(sessions.create(created.username,req.headers['user-agent'])));return;
+    redirect(res,'/',[cookie(sessions.create(created.username,req.headers['user-agent'])),...staleHub]);return;
    }catch(error){if(release)release();html(res,error?.expose?400:500,signupHTML(shown(error)));return;}
   }
   if(url.pathname==='/login'){
@@ -119,7 +119,7 @@ server.on('request',async(req,res)=>{
    throttle.success(source,name);
    if(personal)sessions.revoke(browserCookies[PERSONAL_COOKIE]);
    const signedIn=sessions.create(candidate.username,req.headers['user-agent']);
-   redirect(res,safeReturn(form.get('return_to')),personal?[cookie(signedIn),personalCookie(personal,personalOwner(candidate)?signedIn:'',!personalOwner(candidate))]:cookie(signedIn));return;
+   redirect(res,safeReturn(form.get('return_to')),[cookie(signedIn),...(personal&&personalOwner(candidate)?[personalCookie(personal,signedIn)]:staleHub)]);return;
   }
   if(!account){
    if(url.pathname.startsWith('/api/')){res.writeHead(401,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({error:'Entre na sua conta para continuar.'}));}
@@ -142,7 +142,7 @@ server.on('request',async(req,res)=>{
       if(!await verifyPassword(form.get('current')||'',account.password_hash))throw userError('Senha atual incorreta.');
       await accounts.changePassword(account.id,form.get('password')||'');
       binding.connection.prepare('DELETE FROM node_sessions WHERE username=?').run(account.username);
-      redirect(res,'/login',personal?[cookie('',true),personalCookie(personal,'',true)]:cookie('',true));return;
+      redirect(res,'/login',[cookie('',true),...staleHub]);return;
      }
     }catch(error){const message=shown(error);html(res,error?.expose?400:500,url.pathname==='/admin/email'?mailHTML(message):accountHTML(accounts.list(),account.role==='admin',message));return;}
    }

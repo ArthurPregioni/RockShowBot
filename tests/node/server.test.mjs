@@ -56,6 +56,22 @@ test('Return paths, personal targets, frame headers and body limits on the authe
  assert.equal((await upload(server,cookie,{'Transfer-Encoding':'chunked'},['small body'])).status,200);
  assert.equal((await upload(server,cookie,{'Transfer-Encoding':'chunked'},Array(12).fill('y'.repeat(100000)))).status,'dropped');
 });
+test('Other accounts never learn that the owner has personal hubs',async()=>{
+ const server=await launch({...personal,ROCKSHOWBOT_REGISTRATION_ENABLED:'true',ROCKSHOWBOT_PROXY_KEY:'synthetic-proxy-origin-key-for-wrapper-tests'});
+ const hubs=/personal_access|qa\.example\.test|hub|centra|casahub|propriet/i;
+ const reveals=async response=>{const h=JSON.stringify([...response.headers]),t=await response.text();const m=(h.match(hubs)||t.match(hubs));if(m)console.log('LEAK',response.url,response.status,m[0],h.slice(0,300),t.slice(Math.max(0,(t.search(hubs))-80),t.search(hubs)+80));return !!m;};
+ const registered=await post(server,'/register',{username:'visitor',email:'visitor@example.test',password:GUEST,confirmation:GUEST});
+ assert.equal(registered.status,303);assert.equal(await reveals(registered),false);
+ const signed=await login(server,'visitor',GUEST,'/personal/access?service=casahub');assert.equal(signed.status,303);assert.equal(await reveals(signed),false);const cookie=session(signed);
+ // The route answers exactly like a path that does not exist.
+ const hidden=await get(server,'/personal/access?service=casahub',cookie),unknown=await get(server,'/no-such-page',cookie);
+ assert.equal(hidden.status,unknown.status);assert.equal(await reveals(hidden),false);await unknown.arrayBuffer();
+ const anonymous=await get(server,'/personal/access?service=casahub'),other=await get(server,'/no-such-page');
+ assert.equal(anonymous.status,other.status);await other.arrayBuffer();await anonymous.arrayBuffer();
+ assert.equal(await reveals(await get(server,'/login?return_to='+encodeURIComponent('/personal/access?service=casahub'))),false);
+ for(const path of ['/account','/']){const page=await get(server,path,cookie);assert.equal(page.status,200);assert.equal(await reveals(page),false);}
+ const out=await post(server,'/signout-with-chatgpt',{},{cookie});assert.equal(out.status,303);assert.equal(await reveals(out),false);
+});
 test('Sign-up limits count created accounts, a parallel burst cannot pass them and unexpected failures stay generic',async()=>{
  const server=await launch({ROCKSHOWBOT_REGISTRATION_ENABLED:'true',ROCKSHOWBOT_PROXY_KEY:'synthetic-proxy-origin-key-for-wrapper-tests'});
  assert.ok(!server.log().includes('ROCKSHOWBOT_PROXY_KEY'));
