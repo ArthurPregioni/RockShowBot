@@ -59,7 +59,7 @@ test('Return paths, personal targets, frame headers and body limits on the authe
 test('Other accounts never learn that the owner has personal hubs',async()=>{
  const server=await launch({...personal,ROCKSHOWBOT_REGISTRATION_ENABLED:'true',ROCKSHOWBOT_PROXY_KEY:'synthetic-proxy-origin-key-for-wrapper-tests'});
  const hubs=/personal_access|qa\.example\.test|hub|centra|casahub|propriet/i;
- const reveals=async response=>{const h=JSON.stringify([...response.headers]),t=await response.text();const m=(h.match(hubs)||t.match(hubs));if(m)console.log('LEAK',response.url,response.status,m[0],h.slice(0,300),t.slice(Math.max(0,(t.search(hubs))-80),t.search(hubs)+80));return !!m;};
+ const reveals=async response=>hubs.test(JSON.stringify([...response.headers]))||hubs.test(await response.text());
  const registered=await post(server,'/register',{username:'visitor',email:'visitor@example.test',password:GUEST,confirmation:GUEST});
  assert.equal(registered.status,303);assert.equal(await reveals(registered),false);
  const signed=await login(server,'visitor',GUEST,'/personal/access?service=casahub');assert.equal(signed.status,303);assert.equal(await reveals(signed),false);const cookie=session(signed);
