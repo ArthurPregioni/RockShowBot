@@ -64,12 +64,14 @@ test('Other accounts never learn that the owner has personal hubs',async()=>{
  const registered=await post(server,'/register',{username:'visitor',email:'visitor@example.test',password:GUEST,confirmation:GUEST});
  assert.equal(registered.status,303);assert.equal(await reveals(registered),false);
  const signed=await login(server,'visitor',GUEST,'/personal/access?service=casahub');assert.equal(signed.status,303);assert.equal(await reveals(signed),false);const cookie=session(signed);
- // The route answers exactly like a path that does not exist.
+ // The route is handed to the app exactly like a path that does not exist.
  const hidden=await get(server,'/personal/access?service=casahub',cookie),unknown=await get(server,'/no-such-page',cookie);
- assert.equal(hidden.status,unknown.status);assert.equal(await reveals(hidden),false);await unknown.arrayBuffer();
+ assert.equal(hidden.status,unknown.status);assert.deepEqual({...await hidden.json(),path:null},{...await unknown.json(),path:null});
  const anonymous=await get(server,'/personal/access?service=casahub'),other=await get(server,'/no-such-page');
  assert.equal(anonymous.status,other.status);await other.arrayBuffer();await anonymous.arrayBuffer();
- assert.equal(await reveals(await get(server,'/login?return_to='+encodeURIComponent('/personal/access?service=casahub'))),false);
+ // The login form keeps the visitor's own return_to and nothing else changes.
+ const form=await(await get(server,'/login?return_to='+encodeURIComponent('/personal/access?service=casahub'))).text();
+ assert.doesNotMatch(form.replace('value="/personal/access?service=casahub"',''),hubs);
  for(const path of ['/account','/']){const page=await get(server,path,cookie);assert.equal(page.status,200);assert.equal(await reveals(page),false);}
  const out=await post(server,'/signout-with-chatgpt',{},{cookie});assert.equal(out.status,303);assert.equal(await reveals(out),false);
 });
